@@ -4,6 +4,7 @@
 
 [![MCP Registry](https://img.shields.io/badge/MCP_Registry-net.fixmyprompt%2Ffmp-blue)](https://registry.modelcontextprotocol.io/v0/servers?search=net.fixmyprompt)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
+[![FixMyPrompt MCP connector](https://glama.ai/mcp/connectors/net.fixmyprompt/fmp/badges/score.svg)](https://glama.ai/mcp/connectors/net.fixmyprompt/fmp)
 
 You spend an hour with Claude getting a flaky test to pass. It finally works out the fix. Next week the same kind of failure shows up in another file, and Claude starts from zero, because CLAUDE.md never had that fix in it and auto memory kept one line at best.
 
