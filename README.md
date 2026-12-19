@@ -34,7 +34,7 @@ Example, for illustration
 - **Imports your past sessions.** `/fmp:import` reads your Claude Code logs for this folder on your machine and saves the lessons in them.
 - **Checks your agent files.** `/fmp:doctor` scores CLAUDE.md, AGENTS.md and `.cursorrules`, finds missing guardrails and the text tools pasted in, and writes a fixed file. Try it free on the web first: [CLAUDE.md checker](https://fixmyprompt.net/claude-md-checker).
 
-Memories over MCP are part of the FixMyPrompt Pro plan, with a 7-day trial. The hook itself is about 130 lines of plain Node in [`plugins/fmp/hooks/session-start.mjs`](plugins/fmp/hooks/session-start.mjs), so you can read exactly what it sends before you install it.
+Memories over MCP are part of the FixMyPrompt Pro plan, with a 7-day trial. The hook itself is about 170 lines of plain Node in [`plugins/fmp/hooks/session-start.mjs`](plugins/fmp/hooks/session-start.mjs), so you can read exactly what it sends before you install it.
 
 New to hooks or memory in Claude Code? These guides explain what this plugin builds on: [Claude Code memory explained](https://fixmyprompt.net/blogs/claude-code-memory-explained) and [Claude Code hooks explained](https://fixmyprompt.net/blogs/claude-code-hooks-explained).
 
@@ -96,6 +96,14 @@ From then on, each session starts with your company's approved pages (the compan
 Claude keeps one short, private note for each folder: what you are doing, decisions made, fixes that worked and what is next. It updates the note at real milestones, not every turn, and it never holds code, secrets or the conversation itself. The note is yours only; teammates in the same company never see it.
 
 A note expires 3 days after it was last saved, unless you keep it from the Context page in FixMyPrompt, which saves it as one of your private memories. Session notes work in Claude Code and Codex, through this plugin.
+
+## Ticket hint
+
+Once the plugin is signed in, it watches for ticket numbers such as `ABC-123` in your git branch name and in your prompts, plus your project's own Ticket pattern if you set one in FixMyPrompt. When it sees a ticket it has not asked about yet in this session, it asks FixMyPrompt how many earlier notes this folder has for it. If there are some, Claude gets one line, for example:
+
+> FMP has 2 earlier notes for ABC-123. Call what_changed before changing code.
+
+The request carries only the ticket numbers and the folder name, never your prompt text. Each ticket is asked about at most once per session, and if FixMyPrompt does not answer within 2 seconds the hint is skipped without a word. The tickets already asked about are kept in a small file per session under `~/.claude/fmp/tickets/`, which is cleared after 7 days. Signed out, the ticket hint does nothing.
 
 ## Auto-save lessons
 

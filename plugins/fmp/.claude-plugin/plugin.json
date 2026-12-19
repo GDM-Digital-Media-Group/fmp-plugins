@@ -1,6 +1,6 @@
 {
   "name": "fmp",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Your FixMyPrompt memories in Claude Code. Each session starts by checking what you saved for the folder you are in.",
   "author": {
     "name": "GDM Digital Media Group",

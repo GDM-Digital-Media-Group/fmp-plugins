@@ -12,6 +12,10 @@
 // file exists. Once signed in, it loads ../scripts/context.mjs, which asks
 // FixMyPrompt for the person's company pages and session note for this
 // folder, and puts that text first, followed by the session note rule.
+// Signed in, it also loads ../scripts/tickets.mjs: it keeps the folder's
+// Ticket patterns in a small per-session cache for the prompt hook, and when
+// the git branch names a ticket with earlier notes, it adds one line saying so.
+// It sends only the ticket refs and the folder name.
 import path from "node:path";
 import os from "node:os";
 import { existsSync } from "node:fs";
@@ -42,13 +46,17 @@ function noteRule(name) {
     "Update it after each real milestone (a decision, a fix that worked, a change of direction), not every turn.",
     "Never include code, secrets or the conversation itself.",
     "Keep it under 1,200 characters.",
+    "If this folder uses sub-projects, keep the current sub-project in the note.",
     "Do not mention the note unless asked.",
   ].join(" ");
 }
 
+function projectDir() {
+  return path.resolve(process.env.CLAUDE_PROJECT_DIR || process.cwd());
+}
+
 function folderName() {
-  const dir = process.env.CLAUDE_PROJECT_DIR || process.cwd();
-  return path.basename(path.resolve(dir));
+  return path.basename(projectDir());
 }
 
 function todayText(name) {
@@ -63,10 +71,10 @@ function signInFile() {
   return path.join(base, "fmp", "plugin.json");
 }
 
-/** The hook input's source, or startup when stdin is missing, slow or not JSON. */
-function readSource() {
+/** The hook input's source (startup when stdin is missing, slow or not JSON) and session id. */
+function readInput() {
   return new Promise((resolve) => {
-    if (process.stdin.isTTY) return resolve("startup");
+    if (process.stdin.isTTY) return resolve({ source: "startup", sessionId: null });
     let raw = "";
     let done = false;
     const finish = () => {
@@ -75,13 +83,15 @@ function readSource() {
       clearTimeout(timer);
       process.stdin.pause();
       let source = "startup";
+      let sessionId = null;
       try {
         const v = JSON.parse(raw);
         if (v && SOURCES.includes(v.source)) source = v.source;
+        if (v && typeof v.session_id === "string") sessionId = v.session_id;
       } catch {
         // not JSON: startup
       }
-      resolve(source);
+      resolve({ source, sessionId });
     };
     const timer = setTimeout(finish, STDIN_WAIT_MS);
     process.stdin.setEncoding("utf8");
@@ -94,6 +104,32 @@ function readSource() {
   });
 }
 
+/**
+ * The hint lines for tickets in the git branch that have earlier notes, or "".
+ * Also saves the folder's Ticket patterns for the prompt hook and prunes old
+ * session caches. Never throws.
+ */
+async function ticketHint(signIn, name, sessionId, patterns) {
+  try {
+    const t = await import("../scripts/tickets.mjs");
+    t.pruneCache();
+    const prev = t.readCache(sessionId);
+    const sent = prev && prev.folder === name ? [...prev.sent] : [];
+    let lines = [];
+    const branch = t.gitBranch(projectDir());
+    const refs = branch ? t.findTickets(branch, { where: "branch", patterns }).filter((r) => !sent.includes(r)) : [];
+    if (refs.length > 0) {
+      const counts = await t.fetchCounts({ file: signIn, folder: name, refs, timeoutMs: 2000 });
+      lines = t.hintLines(refs, counts);
+      if (counts) sent.push(...refs.filter((r) => counts[r] > 0));
+    }
+    t.writeCache(sessionId, { folder: name, patterns, sent });
+    return lines.join("\n");
+  } catch {
+    return "";
+  }
+}
+
 /** today's text, plus the signed-in parts when there is a sign-in. */
 async function context(name) {
   const today = todayText(name);
@@ -103,14 +139,16 @@ async function context(name) {
     const { readPluginFile, fetchContext } = await import("../scripts/context.mjs");
     const signIn = readPluginFile(file);
     if (!signIn) return today;
-    const source = await readSource();
+    const { source, sessionId } = await readInput();
     const got = await fetchContext({ file: signIn, folder: name, source, timeoutMs: 3000 });
     if (!got) return today;
     if (got.signedOut) return `${today} ${SIGNED_OUT_LINE}`;
     const rest = `${today} ${noteRule(name)}`;
     const text = got.text.trim();
-    if (!text || text.length + 2 + rest.length > MAX_CONTEXT_CHARS) return rest;
-    return `${text}\n\n${rest}`;
+    const out = !text || text.length + 2 + rest.length > MAX_CONTEXT_CHARS ? rest : `${text}\n\n${rest}`;
+    const hint = await ticketHint(signIn, name, sessionId, got.ticketPatterns ?? []);
+    if (!hint || out.length + 2 + hint.length > MAX_CONTEXT_CHARS) return out;
+    return `${out}\n\n${hint}`;
   } catch {
     return today;
   }

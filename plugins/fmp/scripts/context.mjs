@@ -68,7 +68,7 @@ export function readPluginFile(file = pluginFilePath()) {
 }
 
 /**
- * The session text for this folder: { text } on a good answer, { signedOut: true }
+ * The session text for this folder: { text, ticketPatterns } on a good answer, { signedOut: true }
  * on 401, null on anything else (another status, a bad body, a timeout, no network).
  */
 export async function fetchContext({ file, folder, source, timeoutMs = 3000 }) {
@@ -90,7 +90,9 @@ export async function fetchContext({ file, folder, source, timeoutMs = 3000 }) {
     if (raw.length > MAX_BODY_CHARS) return null;
     const body = JSON.parse(raw);
     if (!body || typeof body.text !== "string") return null;
-    return { text: body.text };
+    const patterns = Array.isArray(body.ticket_patterns) ? body.ticket_patterns : [];
+    const ticketPatterns = patterns.filter((p) => typeof p === "string" && p.length > 0 && p.length <= 200).slice(0, 20);
+    return { text: body.text, ticketPatterns };
   } catch {
     return null;
   }
